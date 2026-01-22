@@ -7,8 +7,22 @@ import torch.nn.functional as F
 try:
     from flash_attn_interface import flash_attn_func  # type: ignore[import]
 except ImportError:
-    # Fallback to FlashAttention 2
-    from flash_attn import flash_attn_func  # type: ignore[import]
+    try:
+        # Fallback to FlashAttention 2
+        from flash_attn import flash_attn_func  # type: ignore[import]
+    except ImportError:
+        # Fallback to PyTorch SDPA (Scaled Dot Product Attention)
+        def flash_attn_func(q, k, v, causal=False):
+            # q, k, v: [bs, seq_len, num_heads, head_dim]
+            # PyTorch expects [bs, num_heads, seq_len, head_dim] for scaled_dot_product_attention
+            q = q.transpose(1, 2)
+            k = k.transpose(1, 2)
+            v = v.transpose(1, 2)
+            
+            output = F.scaled_dot_product_attention(q, k, v, is_causal=causal)
+            
+            # Convert back to [bs, seq_len, num_heads, head_dim]
+            return output.transpose(1, 2)
 
 from models.common import trunc_normal_init_
 
